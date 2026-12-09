@@ -13,8 +13,12 @@ around it and hangs from the camera's hot shoe.
 
 Coordinates: front wall inner face y=0 (lens points -Y), floor inner face z=0, back open.
 Lens axis, shoe and tripod-socket positions on the body are estimates -- measure and edit.
-Printed in 4 shell pieces (Bambu Lab X2D, fits even in dual-nozzle mode) joined with 1.75 mm filament pins + glue.
+Printed in 6 shell pieces of even height, 3 above and 3 below a seam at half height, each front face down so the whole front
+has the bed's texture (Bambu Lab X2D, fits even in dual-nozzle mode). Glued; loose 3.0 mm pin holes
+only align the pieces (2.4 mm octagonal printed pins in 3.0 mm holes).
 """
+
+import math
 
 import build123d as bd
 from cad import model
@@ -24,18 +28,28 @@ ALLOW = 2.0  # total clearance added to each measured size
 
 # --- iPad Pro, measured 11 x 8.5 in x 6.44 mm ---
 IPAD_REAL_W, IPAD_REAL_H, IPAD_REAL_T = 11 * 25.4, 8.5 * 25.4, 6.44
-IPAD_W, IPAD_H, IPAD_T = IPAD_REAL_W + ALLOW, IPAD_REAL_H + ALLOW, IPAD_REAL_T + 1.0  # slot
-SCREEN_W, SCREEN_H = IPAD_W - 17, IPAD_H - 16  # front window; ~8 mm lip holds the iPad
+IPAD_BUMP_T = 8.67  # iPad thickness over its rear camera bump, measured
+IPAD_SLOT = IPAD_BUMP_T + ALLOW  # slot front to back
+IPAD_BTN_H = 8.6 * 25.4  # iPad height over its top button, measured
+IPAD_W, IPAD_H, IPAD_T = IPAD_REAL_W + ALLOW, IPAD_BTN_H + ALLOW, IPAD_SLOT  # slot
+IPAD_BODY_H = IPAD_REAL_H + ALLOW  # the body alone: the screen window follows it
+SCREEN_W, SCREEN_H = IPAD_W - 17, IPAD_BODY_H - 16  # front window; ~8 mm lip holds the iPad
 POCKET = 30.0  # USB-C plug room past the stopper
 
 # --- camera: width and depth measured (132, 48), height is Fujifilm's 92.8 ---
 CAM_W, CAM_H, CAM_D = 132.0 + ALLOW, 92.8, 48.0 + ALLOW
-LENS_X_OFF, LENS_Z = 0.0, 41.0  # lens axis relative to body centre / bottom
+LENS_D = 59.26  # measured lens diameter, calipers
+# camera body bottom to lens barrel bottom: 5.23 measured on the camera, + 1.65 found on the printed
+# case (3.65 mm gap under the lens where the hole leaves 2.0, and too tight on top)
+LENS_BOTTOM = 5.23 + (3.65 - 2.0)
+LENS_X_OFF, LENS_Z = 0.0, LENS_BOTTOM + LENS_D / 2  # lens axis relative to body centre / bottom
 LENS_LEN = 46.0  # XF 35 mm f/2 barrel, mount to front
 SOCKET_Y = 24.0  # tripod socket behind the camera's front face (on the lens axis)
 SHOE_Y0, SHOE_LEN = 14.0, 18.0  # hot shoe front stop from camera front, slot length
+SHOE_BACK = 23.0  # foot sits this far behind the shoe's front stop, so the camera can slide on it
 SHOE_TOP_BELOW = 1.0  # foot top below camera top (under the shoe rails)
-LENS_HOLE = 59.0 + 2 * ALLOW  # measured lens 59 mm
+LENS_GAP = 2.0  # clearance all round the lens in the hole
+LENS_HOLE = LENS_D + 2 * LENS_GAP
 
 # --- tripod opening (measured clamp footprint) ---
 TRIPOD_W, TRIPOD_D = 61.0, 87.0  # floor opening (filled by the column brace)
@@ -53,11 +67,11 @@ T = 4.0
 TOP_GAP = 8.0
 CORNER_R = 20.0
 SUPPORT = 3.0  # wall behind the iPad
-BAY = 30.0  # wiring bay under the iPad (max ~32 so the bottom print pieces stay <= 256 mm)
+BAY = 29.0  # wiring bay under the iPad
 IW = IPAD_W + POCKET
 BEHIND_IPAD = IPAD_T + SUPPORT
 D_IN = BEHIND_IPAD + 1.5 + TRIPOD_D  # tripod opening runs from behind the iPad to the open back
-SHELF_Z = BAY + IPAD_H + 2  # bottom of the camera shelf (also the horizontal print seam)
+SHELF_Z = BAY + IPAD_H + 2  # bottom of the camera shelf
 CAM_Z = SHELF_Z + SHELF_T  # camera bottom
 CEIL = CAM_Z + CAM_H + TOP_GAP
 IPAD_X0 = -IW / 2 + POCKET  # stopper face; iPad runs from here to the +X wall
@@ -67,15 +81,19 @@ TRIPOD_Y0 = D_IN - TRIPOD_D
 CAM_Y0 = TRIPOD_Y0 + TRIPOD_D / 2 - SOCKET_Y  # camera front face, socket over the opening centre
 AXIS_Y = CAM_Y0 + SOCKET_Y  # tripod screw / column axis (x = XC)
 LENS_ZA = CAM_Z + LENS_Z
-SCREEN_ZC = BAY + IPAD_H / 2
-RING_OD = LENS_HOLE + 28
-PORT_Z = BAY + IPAD_H / 2
+SCREEN_ZC = BAY + IPAD_BODY_H / 2  # the iPad rests on the ledge; the button gap is above it
+RING_OD = LENS_HOLE + 28  # white lens ring, inlaid flush in the front face
+INLAY_T = 1.2  # its depth: 6 layers of white, enough to hide the brown behind
+PORT_Z = BAY + IPAD_BODY_H / 2
+# horizontal print seam at about half height (6 even pieces), on the plug cut's top edge so no sliver is left
+SEAM_Z = PORT_Z + 40
 # 'LOOK HERE' sign: its own print, pinned onto the roof (25 mm letters make it too wide to share a shell piece)
 CREST_W, CREST_H, SIGN_D = 230.0, 48.0, 10.0
 SIGN_Y0 = -T + 3  # sign front, just behind the roof's 3 mm front fillet
 TEXT_H = 25.0  # letter height, L to E
 TEXT_SIZE = 33.8  # font size giving TEXT_H in bold sans (asserted in look_here)
-SEAM_X = XC - 80  # vertical print seam, left of the lens ring and tripod opening
+# vertical print seams: left of the lens ring and tripod opening; right of the ring, short of the shelf's cable hole
+SEAMS_X = (XC - 80, XC + 64)
 
 # Bambu Lab X2D: 256x256x260 single nozzle, 235.5x256x256 when printing with both nozzles
 BED = (235.5, 256.0, 256.0)
@@ -122,9 +140,8 @@ def shell_body():
     body -= bd.extrude(on_front(bd.Pos(XC, SCREEN_ZC) * bd.RectangleRounded(SCREEN_W, SCREEN_H, 6), 1), T + 2)
     body -= bd.extrude(on_front(bd.Pos(XC, SCREEN_ZC) * bd.RectangleRounded(SCREEN_W + 6, SCREEN_H + 6, 8), -T + 1.2), 2)
 
-    # lens hole + seat for the ring
+    # lens hole, straight through (the white inlay round it is cut in shell())
     body -= cyl_y(XC, LENS_ZA, LENS_HOLE / 2, -T - 1, 5)
-    body -= cyl_y(XC, LENS_ZA, RING_OD / 2 + 0.3, -T - 1, -T + 1.5)
 
     # vintage panel line around the front face
     edge = bd.RectangleRounded(ow - 20, oh - 20, CORNER_R - 8)
@@ -132,7 +149,7 @@ def shell_body():
 
     # cold-shoe foot under the ceiling
     foot_top = CAM_Z + CAM_H - SHOE_TOP_BELOW
-    fy = CAM_Y0 + SHOE_Y0
+    fy = CAM_Y0 + SHOE_Y0 + SHOE_BACK
     foot = box(XC - 9.2, XC + 9.2, fy, fy + SHOE_LEN, foot_top - 1.8, foot_top)
     foot = bd.chamfer(foot.edges().filter_by(bd.Axis.X).group_by(bd.Axis.Y)[-1], 0.6)
     body += foot + box(XC - 5, XC + 5, fy + 1, fy + SHOE_LEN - 1, foot_top - 0.2, CEIL + 0.5)
@@ -173,20 +190,27 @@ def look_here():
     return t
 
 
+PIN_HOLE_D = 3.0  # loose: the pins only align the pieces, glue holds them
+PIN_SKIN = 0.5  # least wall left around a pin hole (asserted in booth_shell)
+
+
 def pin_sites():
-    """(axis, centre, group) of every pin across the two print seams; 8 mm each side of the seam."""
+    """(axis, centre, group) of every pin across the print seams; 8 mm each side of the seam.
+
+    Only where the wall leaves PIN_SKIN round the hole: not in the 3 mm support wall or ledge.
+    """
     ow = IW + 2 * T
     sites = []
-    for y in (10, D_IN / 2, D_IN - 10):  # vertical seam: floor, ceiling, shelf
-        sites += [("x", (SEAM_X, y, -T / 2)), ("x", (SEAM_X, y, CEIL + T / 2)), ("x", (SEAM_X, y, SHELF_Z + SHELF_T / 2))]
-    for z in (BAY - 1.5, BAY + 60, BAY + 120, BAY + 180):  # ledge + support wall
-        sites += [("x", (SEAM_X, IPAD_T + SUPPORT / 2, z))]
-    sites += [("x", (SEAM_X, -T / 2, CEIL - 4)), ("x", (SEAM_X, -T / 2, BAY / 2))]  # front wall above lens, below window
-    for x in (-125, -90, 60, 120):  # horizontal seam: front wall, clear of the vertical seam
-        sites += [("z", (x, -T / 2, SHELF_Z))]
+    for sx in SEAMS_X:  # vertical seams: floor, ceiling, shelf; front wall above lens, below and above window
+        for y in (10, D_IN / 2, D_IN - 10):
+            sites += [("x", (sx, y, -T / 2)), ("x", (sx, y, CEIL + T / 2)), ("x", (sx, y, SHELF_Z + SHELF_T / 2))]
+        sites += [("x", (sx, -T / 2, CEIL - 4)), ("x", (sx, -T / 2, BAY / 2)), ("x", (sx, -T / 2, SHELF_Z - 5))]
+    # horizontal seam: front wall left of the window (the right strip is too narrow, the middle is window)
+    for x in (-141, -128):
+        sites += [("z", (x, -T / 2, SEAM_Z))]
     for y in (20, D_IN / 2, D_IN - 15):  # side walls
-        sites += [("z", (-ow / 2 + T / 2, y, SHELF_Z)), ("z", (ow / 2 - T / 2, y, SHELF_Z))]
-    group = lambda ax, c: "level" if ax == "z" else ("top" if c[2] > SHELF_Z else "bottom")
+        sites += [("z", (-ow / 2 + T / 2, y, SEAM_Z)), ("z", (ow / 2 - T / 2, y, SEAM_Z))]
+    group = lambda ax, c: "level" if ax == "z" else ("top" if c[2] > SEAM_Z else "bottom")
     sign = [("z", (XC + dx, SIGN_Y0 + SIGN_D / 2, CEIL + T), "sign") for dx in (-95, 0, 95)]  # sign onto roof
     # column brace flanges onto the floor, 2 per half; through flange + floor (z -4..11)
     brace = [("z", (XC + sx * (TRIPOD_W / 2 + 5), y, (BRACE_H - T) / 2), "brace") for sx in (-1, 1) for y in (25, 85)]
@@ -199,8 +223,17 @@ def along(axis, centre, solid):
 
 
 def pin_holes():
-    """2.0 mm holes, 16 mm long, for 1.75 mm filament or the printed pins."""
-    return [along(ax, c, bd.Cylinder(1.0, 16)) for ax, c, _ in pin_sites()]
+    """Loose PIN_HOLE_D holes, 16 mm long, for the printed octagonal pins."""
+    return [along(ax, c, bd.Cylinder(PIN_HOLE_D / 2, 16)) for ax, c, _ in pin_sites()]
+
+
+def check_pin_skin(body):
+    """Every seam pin hole has at least PIN_SKIN of wall round it, inside the shell."""
+    for ax, c, g in pin_sites():
+        if g in ("top", "bottom", "level"):
+            probe = along(ax, c, bd.Cylinder(PIN_HOLE_D / 2 + PIN_SKIN, 16))
+            short = (probe - body).volume
+            assert short < 1e-3, f"pin at {tuple(round(v, 1) for v in c)} breaks out of the wall ({short:.2f} mm3)"
 
 
 def column_brace():
@@ -223,23 +256,23 @@ def column_brace():
 
 
 def shell():
-    s = shell_body() - pin_holes()
+    s = shell_body() - pin_holes() - lens_inlay()
     s.label = "shell"
     s.color = WOOD
     return s
 
 
-def lens_ring():
-    r = cyl_y(XC, LENS_ZA, RING_OD / 2, -T - 7, -T + 1.5) - cyl_y(XC, LENS_ZA, LENS_HOLE / 2 + 1, -T - 8, 0)
-    r = bd.fillet(r.edges().filter_by(bd.GeomType.CIRCLE).group_by(bd.Axis.Y)[0], 2.5)
-    r.label = "lens_ring"
+def lens_inlay():
+    """White ring round the lens hole, flush with the front face; prints in the top middle piece's first layers (AMS)."""
+    r = cyl_y(XC, LENS_ZA, RING_OD / 2, -T, -T + INLAY_T) - cyl_y(XC, LENS_ZA, LENS_HOLE / 2, -T - 1, 0)
+    r.label = "lens_inlay"
     r.color = WHITE
     return r
 
 
 def camera_ghost():
     cam = box(X_CAM - (CAM_W - ALLOW) / 2, X_CAM + (CAM_W - ALLOW) / 2, CAM_Y0, CAM_Y0 + CAM_D - ALLOW, CAM_Z, CAM_Z + CAM_H)
-    return cam + cyl_y(XC, LENS_ZA, 59 / 2, CAM_Y0 - LENS_LEN, CAM_Y0)
+    return cam + cyl_y(XC, LENS_ZA, LENS_D / 2, CAM_Y0 - LENS_LEN, CAM_Y0)
 
 
 def tripod_ghost():
@@ -267,41 +300,60 @@ def ghosts():
     return out
 
 
-PIN_D, PIN_L, PIN_COUNT = 1.85, 15.0, 36  # for the 2.0 mm pin holes; 32 needed + spares
+PIN_D, PIN_L = 2.4, 15.0  # printed octagonal pin, PIN_D across flats, for the PIN_HOLE_D holes
+PIN_CORNER = PIN_D / math.cos(math.pi / 8)  # across corners, 2.6: 0.2 mm clear of the hole at the corners
+PIN_CHAMFER = 0.4  # lead-in at each end
+PIN_SPARES = 6
+
+
+def pin_count():
+    return len(pin_sites()) + PIN_SPARES
+
+
+def pin_shape():
+    """One octagonal pin along Z, centred, flats facing +-X and +-Y, chamfered ends."""
+    sec = bd.RegularPolygon(PIN_D / 2, 8, major_radius=False, rotation=22.5)
+    p = bd.extrude(sec, PIN_L / 2, both=True)
+    return bd.chamfer(p.edges().group_by(bd.Axis.Z)[0] + p.edges().group_by(bd.Axis.Z)[-1], PIN_CHAMFER)
 
 
 def pin_part():
-    """One printed pin along +X, a 0.15 mm flat underneath so it sits on the bed."""
-    sec = bd.Circle(PIN_D / 2) - bd.Pos(0, -PIN_D / 2) * bd.Rectangle(PIN_D, 0.3)
-    return bd.extrude(bd.Plane.YZ * sec, PIN_L)
+    """One printed pin along +X from x=0, lying on a flat (z=-PIN_D/2)."""
+    return bd.Pos(PIN_L / 2, 0, 0) * bd.Rot(0, 90, 0) * pin_shape()
 
 
 def pins():
-    """Alignment pins lying flat on the plate."""
+    """Alignment pins lying flat on the plate: one per hole pair, plus spares."""
     pin = pin_part()
     cols = 6
-    out = [bd.Pos((k % cols) * (PIN_L + 4), (k // cols) * 5, PIN_D / 2 - 0.15) * pin for k in range(PIN_COUNT)]
+    out = [bd.Pos((k % cols) * (PIN_L + 4), (k // cols) * 5, PIN_D / 2) * pin for k in range(pin_count())]
     c = bd.Compound(out)
     c.label = "pins"
     c.color = WOOD
     return c
 
 
-QUADRANTS = {
-    "bottom_left": (-500, SEAM_X, -500, SHELF_Z),
-    "bottom_right": (SEAM_X, 500, -500, SHELF_Z),
-    "top_left": (-500, SEAM_X, SHELF_Z, 500),
-    "top_right": (SEAM_X, 500, SHELF_Z, 500),
+_XS = (-500, *SEAMS_X, 500)
+_ZS = {"bottom": (-500, SEAM_Z), "top": (SEAM_Z, 500)}
+PIECES = {  # name -> (x0, x1, z0, z1): 3 across, above and below SEAM_Z
+    f"{row}_{col}": (_XS[i], _XS[i + 1], *_ZS[row])
+    for row in ("bottom", "top")
+    for i, col in enumerate(("left", "middle", "right"))
 }
 
 
+def _solids(x0, x1, z0, z1):
+    return list((shell() & box(x0, x1, -100, 200, z0, z1)).solids())
+
+
 def shell_piece(name):
-    x0, x1, z0, z1 = QUADRANTS[name]
-    p = shell() & box(x0, x1, -100, 200, z0, z1)
-    if isinstance(p, bd.ShapeList):
-        p = bd.Compound(p)
+    """One shell piece as built; it prints front face down, so its width and height lie on the bed."""
+    p = _solids(*PIECES[name])
+    p = p[0].fuse(*p[1:]).clean() if len(p) > 1 else p[0]
+    assert len(p.solids()) == 1, f"{name} is {len(p.solids())} loose solids"
     bb = p.bounding_box().size
-    assert all(d <= lim for d, lim in zip(sorted((bb.X, bb.Y, bb.Z)), sorted(BED))), f"{name} {bb} does not fit the X2D {BED}"
+    on_bed = sorted((bb.X, bb.Z))
+    assert on_bed[0] <= BED[0] and on_bed[1] <= BED[1] and bb.Y <= BED[2], f"{name} {bb} does not fit the X2D front face down {BED}"
     p.label = f"shell_{name}"
     p.color = WOOD
     return p
@@ -309,42 +361,43 @@ def shell_piece(name):
 
 @model
 def booth_shell():
+    check_pin_skin(shell_body())
     return shell()
 
 
 @model
-def booth_lens_ring():
-    return lens_ring()
-
-
-@model
 def booth_assembly():
-    a = bd.Compound(children=[shell(), crest(), look_here(), lens_ring(), column_brace(), *ghosts()])
+    s, ring = shell(), lens_inlay()
+    lens = cyl_y(XC, LENS_ZA, LENS_D / 2, CAM_Y0 - LENS_LEN, CAM_Y0)  # the barrel alone (the body sits on the shelf)
+    for part in (s, ring):
+        clear = part.distance_to(lens)
+        assert clear >= 1.0, f"lens only {clear:.2f} mm from {part.label}"
+    a = bd.Compound(children=[s, crest(), look_here(), ring, column_brace(), *ghosts()])
     a.label = "booth"
     return a
 
 
-# assembly order: (part, start offset mm, start s, end s)
-GUIDE_LEN = 16.0
 # part -> translation keys (time s, offset from as built); the guide reads as the glue steps
 TOP_UP = (0, 0, 260)
 GUIDE = {
     "shell_bottom_left": [(0, (0, 0, 0))],
-    "pins_bottom": [(0, (90, 0, 0)), (0.5, (90, 0, 0)), (1.5, (0, 0, 0))],
-    "shell_bottom_right": [(0, (170, 0, 0)), (1.5, (170, 0, 0)), (2.5, (0, 0, 0))],
-    "shell_top_left": [(0, TOP_UP), (6.0, TOP_UP), (7.0, (0, 0, 0))],
-    "pins_top": [(0, (90, 0, 260)), (2.5, (90, 0, 260)), (3.5, TOP_UP), (6.0, TOP_UP), (7.0, (0, 0, 0))],
-    "shell_top_right": [(0, (170, 0, 260)), (3.5, (170, 0, 260)), (4.5, TOP_UP), (6.0, TOP_UP), (7.0, (0, 0, 0))],
-    "pins_level": [(0, (0, 0, 120)), (4.8, (0, 0, 120)), (5.8, (0, 0, 0))],
-    "pins_sign": [(0, (0, 0, 380)), (7.0, (0, 0, 380)), (7.8, (0, 0, 0))],
-    "sign": [(0, (0, 0, 450)), (7.8, (0, 0, 450)), (8.8, (0, 0, 0))],
-    "look_here": [(0, (0, 0, 450)), (7.8, (0, 0, 450)), (8.8, (0, 0, 0))],
-    "lens_ring": [(0, (0, -150, 0)), (9.0, (0, -150, 0)), (10.0, (0, 0, 0))],
-    "column_brace": [(0, (0, 150, 0)), (10.2, (0, 150, 0)), (11.0, (0, 0, 0))],
-    "pins_brace": [(0, (0, 0, 60)), (11.0, (0, 0, 60)), (11.6, (0, 0, 0))],
-    "tripod": [(0, (0, 0, -350)), (12.0, (0, 0, -350)), (13.0, (0, 250, 0)), (15.0, (0, 0, 0))],
-    "xt3": [(0, (0, 250, 0)), (13.0, (0, 250, 0)), (15.0, (0, 0, 0))],  # camera + tripod slide in together
-    "ipad": [(0, (400, 0, 0)), (15.5, (400, 0, 0)), (17.0, (0, 0, 0))],
+    "pins_bottom": [(0, (0, 0, -120)), (0.5, (0, 0, -120)), (1.5, (0, 0, 0))],
+    "shell_bottom_middle": [(0, (120, 0, 0)), (1.5, (120, 0, 0)), (2.5, (0, 0, 0))],
+    "shell_bottom_right": [(0, (220, 0, 0)), (2.5, (220, 0, 0)), (3.5, (0, 0, 0))],
+    "shell_top_left": [(0, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
+    "pins_top": [(0, (0, 0, 380)), (3.5, (0, 0, 380)), (4.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
+    "shell_top_middle": [(0, (120, 0, 260)), (4.5, (120, 0, 260)), (5.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
+    "lens_inlay": [(0, (120, 0, 260)), (4.5, (120, 0, 260)), (5.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],  # printed in
+    "shell_top_right": [(0, (220, 0, 260)), (5.5, (220, 0, 260)), (6.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
+    "pins_level": [(0, (0, 0, 120)), (6.5, (0, 0, 120)), (7.5, (0, 0, 0))],
+    "pins_sign": [(0, (0, 0, 380)), (8.5, (0, 0, 380)), (9.3, (0, 0, 0))],
+    "sign": [(0, (0, 0, 450)), (9.3, (0, 0, 450)), (10.3, (0, 0, 0))],
+    "look_here": [(0, (0, 0, 450)), (9.3, (0, 0, 450)), (10.3, (0, 0, 0))],
+    "column_brace": [(0, (0, 150, 0)), (11.7, (0, 150, 0)), (12.5, (0, 0, 0))],
+    "pins_brace": [(0, (0, 0, 60)), (12.5, (0, 0, 60)), (13.1, (0, 0, 0))],
+    "tripod": [(0, (0, 0, -350)), (13.5, (0, 0, -350)), (14.5, (0, 250, 0)), (16.5, (0, 0, 0))],
+    "xt3": [(0, (0, 250, 0)), (14.5, (0, 250, 0)), (16.5, (0, 0, 0))],  # camera + tripod slide in together
+    "ipad": [(0, (400, 0, 0)), (17.0, (400, 0, 0)), (18.5, (0, 0, 0))],
 }
 
 
@@ -352,13 +405,13 @@ GUIDE = {
 def booth_assembly_guide():
     """Assembly guide with alignment pins; the animation plays in the exported GLB.
 
-    1 pins into bottom-left, 2 bottom-right on, 3 pins into top-left, 4 top-right on,
-    5 pins into the bottom's top edge, 6 top lowers on, 7 pins into the roof, 8 sign on,
-    9 lens ring, 10 column brace glued + pinned into the floor, 11 camera and tripod slide in
-    together from the back (column into the brace slot), 12 iPad.
+    1 pins into the bottom's vertical seams, 2 bottom-middle on, 3 bottom-right on, 4 pins into the
+    top's vertical seams, 5-6 top-middle and top-right on, 7 pins into the bottom's top edge, 8 top
+    lowers on, 9 pins into the roof, 10 sign on, 11 (lens inlay is printed in), 12 column brace glued + pinned into the
+    floor, 13 camera and tripod slide in together from the back (column into the brace slot), 14 iPad.
     """
-    parts = {f"shell_{q}": shell_piece(q) for q in QUADRANTS}
-    pin = bd.Cylinder(PIN_D / 2, PIN_L)
+    parts = {f"shell_{q}": shell_piece(q) for q in PIECES}
+    pin = pin_shape()
     for grp in ("bottom", "top", "level", "sign", "brace"):
         group = []
         for k, (ax, c, g) in enumerate(pin_sites()):
@@ -369,7 +422,7 @@ def booth_assembly_guide():
         parts[f"pins_{grp}"] = bd.Compound(children=group)
     parts["sign"] = crest()
     parts["look_here"] = look_here()
-    parts["lens_ring"] = lens_ring()
+    parts["lens_inlay"] = lens_inlay()
     parts["column_brace"] = column_brace()
     for g in ghosts():
         parts[g.label] = g
@@ -377,7 +430,7 @@ def booth_assembly_guide():
         shp.label = name
     a = bd.Compound(children=list(parts.values()))
     a.label = "booth_guide"
-    anim = animation(a, "assemble", duration=18.0)
+    anim = animation(a, "assemble", duration=19.5)
     for name, keys in GUIDE.items():
         if len(keys) > 1:
             anim.channel(name, path="translation", keys=keys, interpolation="LINEAR")
@@ -412,6 +465,11 @@ def print_shell_bottom_left():
 
 
 @model
+def print_shell_bottom_middle():
+    return shell_piece("bottom_middle")
+
+
+@model
 def print_shell_bottom_right():
     return shell_piece("bottom_right")
 
@@ -422,17 +480,26 @@ def print_shell_top_left():
 
 
 @model
+def print_shell_top_middle():
+    """Brown piece + white lens inlay, one print with the AMS."""
+    c = bd.Compound(children=[shell_piece("top_middle"), lens_inlay()])
+    c.label = "shell_top_middle"
+    return c
+
+
+@model
 def print_shell_top_right():
     return shell_piece("top_right")
 
 
 if __name__ == "__main__":
     booth_shell()
-    booth_lens_ring()
     booth_assembly()
     print_shell_bottom_left()
+    print_shell_bottom_middle()
     print_shell_bottom_right()
     print_shell_top_left()
+    print_shell_top_middle()
     print_shell_top_right()
     booth_assembly_guide()
     print_pins()

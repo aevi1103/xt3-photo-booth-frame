@@ -1,4 +1,5 @@
-"""Write exports/3MF/booth_all_plates.3mf: a Bambu Studio project with one part per plate.
+"""Write exports/3MF/booth_all_plates.3mf: a Bambu Studio project, one part per plate (the top middle piece carries
+the white lens inlay, printed from the AMS); shell pieces front face down.
 
 Run: cad run src/export_plates.py
 """
@@ -22,18 +23,21 @@ DUAL = (235.5, 256.0, 256.0)  # X2D volume with both nozzles (X, Y, Z)
 OVERHANG = math.cos(math.radians(45))  # faces steeper than 45 deg past vertical need support
 
 BROWN, WHITE = 1, 2  # filament slots
-# (plate name, object name, parts [(name, shape as built, filament)]); each plate is turned,
-# by its first part, to the orientation needing least support
-PLATES = [
-    ("Shell bottom left", "shell_bottom_left", lambda: [("shell_bottom_left", m.shell_piece("bottom_left"), BROWN)]),
-    ("Shell bottom right", "shell_bottom_right", lambda: [("shell_bottom_right", m.shell_piece("bottom_right"), BROWN)]),
-    ("Shell top left", "shell_top_left", lambda: [("shell_top_left", m.shell_piece("top_left"), BROWN)]),
-    ("Shell top right", "shell_top_right", lambda: [("shell_top_right", m.shell_piece("top_right"), BROWN)]),
-    ("LOOK HERE sign (2 colours)", "sign", lambda: [("sign", m.crest(), BROWN), ("look_here", m.look_here(), WHITE)]),
-    ("Lens ring (white)", "lens_ring", lambda: [("lens_ring", m.lens_ring(), WHITE)]),
-    ("Column brace", "column_brace", lambda: [("column_brace", m.column_brace(), BROWN)]),
-    ("Alignment pins", "pins", lambda: [("pins", m.pins(), BROWN)]),
+# (plate name, [(object name, parts [(name, shape as built, filament)])]); each object is turned,
+# by its first part, to the orientation needing least support -- except shell pieces, which all
+# print front face down so the whole front has the bed's texture. A plate's later objects line up
+# in front of (-Y) its first.
+SHELL = [
+    (f"Shell {q.replace('_', ' ')} (front down)" + (" + white lens inlay" if q == "top_middle" else ""),
+     [(f"shell_{q}", (lambda q=q: [(f"shell_{q}", m.shell_piece(q), BROWN)] + ([("lens_inlay", m.lens_inlay(), WHITE)] if q == "top_middle" else [])))])
+    for q in m.PIECES
 ]
+PLATES = SHELL + [
+    ("LOOK HERE sign (2 colours)", [("sign", lambda: [("sign", m.crest(), BROWN), ("look_here", m.look_here(), WHITE)])]),
+    ("Column brace", [("column_brace", lambda: [("column_brace", m.column_brace(), BROWN)])]),
+    ("Alignment pins", [("pins", lambda: [("pins", m.pins(), BROWN)])]),
+]
+ROW_GAP = 6.0  # between objects sharing a plate
 
 FACE_DOWN = {  # which side of the part goes on the bed (dict order breaks ties)
     "bottom": bd.Rot(0, 0, 0),
@@ -72,7 +76,8 @@ def fits(bb):
 def orient(name, shape):
     """The rotation putting `shape` on the bed with least support, and that support area."""
     scores = {}
-    for side, rot in FACE_DOWN.items():
+    sides = {"front": FACE_DOWN["front"]} if name.startswith("shell_") else FACE_DOWN
+    for side, rot in sides.items():
         turned = rot * shape
         if fits(turned.bounding_box()):
             scores[side] = (support_area(turned), rot)
@@ -82,6 +87,28 @@ def orient(name, shape):
     if (rot * shape).bounding_box().size.X > DUAL[0]:
         rot = bd.Rot(0, 0, 90) * rot
     return side, scores[side][0], rot
+
+
+def lay_out(objs):
+    """Turn each (name, parts) and line them up along -Y; returns [(name, side, area, parts)] and the plate's bounds."""
+    out = []
+    for name, parts in objs:
+        whole = parts[0][1] if len(parts) == 1 else parts[0][1].fuse(*[shp for _, shp, _ in parts[1:]])  # an inlay fills its pocket
+        side, area, rot = orient(name, whole)
+        parts = [(pn, rot * shp, fil) for pn, shp, fil in parts]
+        out.append([name, side, area, parts])
+    if len(out) > 1:  # sharing: long side of the first object along X, the rest in front of it
+        bb = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box()
+        if bb.size.Y > bb.size.X:
+            out[0][3] = [(pn, bd.Rot(0, 0, 90) * shp, fil) for pn, shp, fil in out[0][3]]
+        y = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box().min.Y - ROW_GAP
+        cx = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box().center().X
+        for o in out[1:]:
+            b = bd.Compound([shp for _, shp, _ in o[3]]).bounding_box()
+            o[3] = [(pn, bd.Pos(cx - b.center().X, y - b.max.Y, 0) * shp, fil) for pn, shp, fil in o[3]]
+            y -= b.size.Y + ROW_GAP
+    bb = bd.Compound([shp for o in out for _, shp, _ in o[3]]).bounding_box()
+    return out, bb
 
 
 def plate_origin(i, n):
@@ -117,43 +144,48 @@ def uid():
 def main():
     files, comps, items, settings, plates = {}, [], [], [], []
     next_id = 1
-    for i, (plate, name, make) in enumerate(PLATES):
-        parts = make()
-        side, area, rot = orient(name, parts[0][1])
-        parts = [(pn, rot * shp, fil) for pn, shp, fil in parts]
-        bb = bd.Compound([shp for _, shp, _ in parts]).bounding_box()
-        assert bb.size.X <= DUAL[0] and bb.size.Y <= DUAL[1] and bb.size.Z <= DUAL[2], f"{name} footprint {bb.size} too big"
+    k = 0  # object counter
+    for i, (plate, objs) in enumerate(PLATES):
+        laid, bb = lay_out([(name, make()) for name, make in objs])
+        assert bb.size.X <= DUAL[0] and bb.size.Y <= DUAL[1] and bb.size.Z <= DUAL[2], f"{plate} footprint {bb.size} too big"
         ox, oy = plate_origin(i, len(PLATES))
         dx = ox + BED / 2 - (bb.min.X + bb.max.X) / 2
         dy = oy + BED / 2 - (bb.min.Y + bb.max.Y) / 2
-        path = f"/3D/Objects/object_{i + 1}.model"  # Bambu layout: meshes in their own file, wrapped by a component object
-        meshes, components, part_cfg = [], [], []
-        for pn, shp, fil in parts:
-            mid, next_id = next_id, next_id + 1
-            meshes.append(f'<object id="{mid}" p:UUID="{uid()}" type="model">{mesh_xml(shp, dx, dy, -bb.min.Z)}</object>')
-            components.append(f'<component p:path="{path}" objectid="{mid}" p:UUID="{uid()}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>')
-            part_cfg.append(
-                f'<part id="{mid}" subtype="normal_part"><metadata key="name" value="{pn}"/>'
-                f'<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/><metadata key="extruder" value="{fil}"/></part>'
+        instances = []
+        for name, side, area, parts in laid:
+            k += 1
+            path = f"/3D/Objects/object_{k}.model"  # Bambu layout: meshes in their own file, wrapped by a component object
+            z0 = bd.Compound([shp for _, shp, _ in parts]).bounding_box().min.Z
+            meshes, components, part_cfg = [], [], []
+            for pn, shp, fil in parts:
+                mid, next_id = next_id, next_id + 1
+                meshes.append(f'<object id="{mid}" p:UUID="{uid()}" type="model">{mesh_xml(shp, dx, dy, -z0)}</object>')
+                components.append(f'<component p:path="{path}" objectid="{mid}" p:UUID="{uid()}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>')
+                part_cfg.append(
+                    f'<part id="{mid}" subtype="normal_part"><metadata key="name" value="{pn}"/>'
+                    f'<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/><metadata key="extruder" value="{fil}"/></part>'
+                )
+            obj_id, next_id = next_id, next_id + 1
+            files[path[1:]] = (
+                f'{HEAD}<model unit="millimeter" xml:lang="en-US" {P_NS} requiredextensions="p">'
+                f'<metadata name="BambuStudio:3mfVersion">1</metadata><resources>{"".join(meshes)}</resources><build/></model>'
             )
-        obj_id, next_id = next_id, next_id + 1
-        files[path[1:]] = (
-            f'{HEAD}<model unit="millimeter" xml:lang="en-US" {P_NS} requiredextensions="p">'
-            f'<metadata name="BambuStudio:3mfVersion">1</metadata><resources>{"".join(meshes)}</resources><build/></model>'
-        )
-        comps.append(f'<object id="{obj_id}" p:UUID="{uid()}" type="model"><components>{"".join(components)}</components></object>')
-        items.append(f'<item objectid="{obj_id}" p:UUID="{uid()}" transform="1 0 0 0 1 0 0 0 1 0 0 0" printable="1"/>')
-        settings.append(
-            f'<object id="{obj_id}"><metadata key="name" value="{name}"/><metadata key="extruder" value="{parts[0][2]}"/>'
-            f'{"".join(part_cfg)}</object>'
-        )
+            comps.append(f'<object id="{obj_id}" p:UUID="{uid()}" type="model"><components>{"".join(components)}</components></object>')
+            items.append(f'<item objectid="{obj_id}" p:UUID="{uid()}" transform="1 0 0 0 1 0 0 0 1 0 0 0" printable="1"/>')
+            settings.append(
+                f'<object id="{obj_id}"><metadata key="name" value="{name}"/><metadata key="extruder" value="{parts[0][2]}"/>'
+                f'{"".join(part_cfg)}</object>'
+            )
+            instances.append(
+                f'<model_instance><metadata key="object_id" value="{obj_id}"/>'
+                f'<metadata key="instance_id" value="0"/><metadata key="identify_id" value="{100 + obj_id}"/></model_instance>'
+            )
+            print(f"plate {i + 1}: {name} {side} face down, ~{area:.0f} mm2 to support")
         plates.append(
             f'<plate><metadata key="plater_id" value="{i + 1}"/><metadata key="plater_name" value="{plate}"/>'
-            f'<metadata key="locked" value="false"/><model_instance><metadata key="object_id" value="{obj_id}"/>'
-            f'<metadata key="instance_id" value="0"/><metadata key="identify_id" value="{100 + obj_id}"/>'
-            "</model_instance></plate>"
+            f'<metadata key="locked" value="false"/>{"".join(instances)}</plate>'
         )
-        print(f"plate {i + 1}: {name} {side} face down, {bb.size.X:.1f} x {bb.size.Y:.1f} x {bb.size.Z:.1f} mm, ~{area:.0f} mm2 to support")
+        print(f"plate {i + 1} '{plate}': {bb.size.X:.1f} x {bb.size.Y:.1f} x {bb.size.Z:.1f} mm on the bed")
 
     files["3D/3dmodel.model"] = (
         f'{HEAD}<model unit="millimeter" xml:lang="en-US" {P_NS} requiredextensions="p">'

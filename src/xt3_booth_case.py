@@ -48,8 +48,11 @@ SOCKET_Y = 24.0  # tripod socket behind the camera's front face (on the lens axi
 SHOE_Y0, SHOE_LEN = 14.0, 18.0  # hot shoe front stop from camera front, slot length
 SHOE_BACK = 23.0  # foot sits this far behind the shoe's front stop, so the camera can slide on it
 SHOE_TOP_BELOW = 1.0  # foot top below camera top (under the shoe rails)
+# foot length: doubled after the first print (18 was too short), grown forward into the shoe, back end kept
+FOOT_LEN = 2 * SHOE_LEN
 LENS_GAP = 2.0  # clearance all round the lens in the hole
-LENS_HOLE = LENS_D + 2 * LENS_GAP
+LENS2_D = 65.57  # the other (wider) lens, measured; the hole is sized for it, on the same axis
+LENS_HOLE = max(LENS_D, LENS2_D) + 2 * LENS_GAP
 
 # --- tripod opening (measured clamp footprint) ---
 TRIPOD_W, TRIPOD_D = 61.0, 87.0  # floor opening (filled by the column brace)
@@ -82,8 +85,12 @@ CAM_Y0 = TRIPOD_Y0 + TRIPOD_D / 2 - SOCKET_Y  # camera front face, socket over t
 AXIS_Y = CAM_Y0 + SOCKET_Y  # tripod screw / column axis (x = XC)
 LENS_ZA = CAM_Z + LENS_Z
 SCREEN_ZC = BAY + IPAD_BODY_H / 2  # the iPad rests on the ledge; the button gap is above it
-RING_OD = LENS_HOLE + 28  # white lens ring, inlaid flush in the front face
-INLAY_T = 1.2  # its depth: 6 layers of white, enough to hide the brown behind
+RING_OD = LENS_D + 2 * LENS_GAP + 28  # white lens ring; OD kept from the first print
+# The ring is glued onto the flat front face (no recess: printed front face down, a recess's ledge strings).
+# A thin collar on its back drops into the lens hole to centre it.
+RING_PROUD = 2.0  # the ring stands this far out of the front face
+RING_FIT = 0.15  # radial clearance of the collar in the lens hole, for the glue
+COLLAR_T, COLLAR_L = 0.8, 1.5  # collar wall (2 lines) and how far it goes into the hole
 PORT_Z = BAY + IPAD_BODY_H / 2
 # horizontal print seam at about half height (6 even pieces), on the plug cut's top edge so no sliver is left
 SEAM_Z = PORT_Z + 40
@@ -94,6 +101,14 @@ TEXT_H = 25.0  # letter height, L to E
 TEXT_SIZE = 33.8  # font size giving TEXT_H in bold sans (asserted in look_here)
 # vertical print seams: left of the lens ring and tripod opening; right of the ring, short of the shelf's cable hole
 SEAMS_X = (XC - 80, XC + 64)
+# camera power cord (dummy battery, out of the battery door on the grip side): it drops through the shelf
+# about at the left seam, ~37 mm in from the shelf's back edge (23.45 shelf edge to camera back + ~14 to the
+# cord, from photos of the printed case). Slot open to the back, so the cord slides in with the camera;
+# CORD_DEPTH and CORD_WEB set by hand on the model.
+CORD_WEB = 45.0  # shelf left between the plate slot and the cord slot
+CORD_X0, CORD_X1 = SEAMS_X[0] - 12, XC - PLATE_SLOT / 2 - CORD_WEB
+CORD_DEPTH = 62.0  # slot length in from the shelf's back edge
+CORD_Y0 = D_IN - CORD_DEPTH
 
 # Bambu Lab X2D: 256x256x260 single nozzle, 235.5x256x256 when printing with both nozzles
 BED = (235.5, 256.0, 256.0)
@@ -114,7 +129,7 @@ def cyl_y(x, z, r, y0, y1):
 
 
 def shell_body():
-    ow, oh = IW + 2 * T, CEIL + 2 * T
+    ow = IW + 2 * T
     outer = box(-ow / 2, ow / 2, -T, D_IN, -T, CEIL + T)
     outer = bd.fillet(outer.edges().filter_by(bd.Axis.Y), CORNER_R)
     outer = bd.fillet(outer.faces().sort_by(bd.Axis.Y)[0].edges(), 3)
@@ -135,26 +150,31 @@ def shell_body():
     # tripod opening through floor and shelf, open to the back
     body -= box(XC - TRIPOD_W / 2, XC + TRIPOD_W / 2, TRIPOD_Y0, D_IN + 1, -T - 1, 1)  # floor: column brace goes here
     body -= box(XC - PLATE_SLOT / 2, XC + PLATE_SLOT / 2, TRIPOD_Y0, D_IN + 1, SHELF_Z - 1, CAM_Z + 1)  # plate slot
+    cord = box(CORD_X0, CORD_X1, CORD_Y0, D_IN + 1, SHELF_Z - 1, CAM_Z + 1)  # camera power cord slot
+    body -= bd.fillet(cord.edges().filter_by(bd.Axis.Z).group_by(bd.Axis.Y)[0], 3)
 
     # screen window with a stepped bezel
     body -= bd.extrude(on_front(bd.Pos(XC, SCREEN_ZC) * bd.RectangleRounded(SCREEN_W, SCREEN_H, 6), 1), T + 2)
     body -= bd.extrude(on_front(bd.Pos(XC, SCREEN_ZC) * bd.RectangleRounded(SCREEN_W + 6, SCREEN_H + 6, 8), -T + 1.2), 2)
 
-    # lens hole, straight through (the white inlay round it is cut in shell())
+    # lens hole, straight through (the white ring glues on round it, its collar in the hole)
     body -= cyl_y(XC, LENS_ZA, LENS_HOLE / 2, -T - 1, 5)
 
-    # vintage panel line around the front face
-    edge = bd.RectangleRounded(ow - 20, oh - 20, CORNER_R - 8)
-    body -= bd.extrude(on_front(bd.Pos(0, CEIL / 2) * (edge - bd.offset(edge, -1.5)), -T + 0.8), 2)
+    # (no panel-line groove round the front face: it strung badly printing front face down)
 
     # cold-shoe foot under the ceiling
     foot_top = CAM_Z + CAM_H - SHOE_TOP_BELOW
-    fy = CAM_Y0 + SHOE_Y0 + SHOE_BACK
-    foot = box(XC - 9.2, XC + 9.2, fy, fy + SHOE_LEN, foot_top - 1.8, foot_top)
+    fy = foot_y0()
+    foot = box(XC - 9.2, XC + 9.2, fy, fy + FOOT_LEN, foot_top - 1.8, foot_top)
     foot = bd.chamfer(foot.edges().filter_by(bd.Axis.X).group_by(bd.Axis.Y)[-1], 0.6)
-    body += foot + box(XC - 5, XC + 5, fy + 1, fy + SHOE_LEN - 1, foot_top - 0.2, CEIL + 0.5)
+    body += foot + box(XC - 5, XC + 5, fy + 1, fy + FOOT_LEN - 1, foot_top - 0.2, CEIL + 0.5)
 
     return body
+
+
+def foot_y0():
+    """Front end of the cold-shoe foot; its back end stays where the first print had it."""
+    return CAM_Y0 + SHOE_Y0 + SHOE_BACK + SHOE_LEN - FOOT_LEN
 
 
 def crest_plane():
@@ -203,7 +223,9 @@ def pin_sites():
     sites = []
     for sx in SEAMS_X:  # vertical seams: floor, ceiling, shelf; front wall above lens, below and above window
         for y in (10, D_IN / 2, D_IN - 10):
-            sites += [("x", (sx, y, -T / 2)), ("x", (sx, y, CEIL + T / 2)), ("x", (sx, y, SHELF_Z + SHELF_T / 2))]
+            sites += [("x", (sx, y, -T / 2)), ("x", (sx, y, CEIL + T / 2))]
+            if not (sx == SEAMS_X[0] and y > CORD_Y0):  # no shelf pin in the cord slot
+                sites += [("x", (sx, y, SHELF_Z + SHELF_T / 2))]
         sites += [("x", (sx, -T / 2, CEIL - 4)), ("x", (sx, -T / 2, BAY / 2)), ("x", (sx, -T / 2, SHELF_Z - 5))]
     # horizontal seam: front wall left of the window (the right strip is too narrow, the middle is window)
     for x in (-141, -128):
@@ -256,16 +278,21 @@ def column_brace():
 
 
 def shell():
-    s = shell_body() - pin_holes() - lens_inlay()
+    s = shell_body() - pin_holes()
     s.label = "shell"
     s.color = WOOD
     return s
 
 
-def lens_inlay():
-    """White ring round the lens hole, flush with the front face; prints in the top middle piece's first layers (AMS)."""
-    r = cyl_y(XC, LENS_ZA, RING_OD / 2, -T, -T + INLAY_T) - cyl_y(XC, LENS_ZA, LENS_HOLE / 2, -T - 1, 0)
-    r.label = "lens_inlay"
+def lens_ring():
+    """White ring glued onto the flat front face round the lens hole, RING_PROUD thick; a collar on its back
+    drops COLLAR_L into the hole to centre it. Prints front face down, collar up: no support."""
+    collar_od = LENS_HOLE - 2 * RING_FIT
+    ring_id = collar_od - 2 * COLLAR_T  # white face runs over the hole's edge, down to the collar's bore
+    r = cyl_y(XC, LENS_ZA, RING_OD / 2, -T - RING_PROUD, -T) + cyl_y(XC, LENS_ZA, collar_od / 2, -T - 0.5, -T + COLLAR_L)
+    r -= cyl_y(XC, LENS_ZA, ring_id / 2, -T - RING_PROUD - 1, 0)
+    r = bd.fillet(r.edges().filter_by(bd.GeomType.CIRCLE).group_by(bd.Axis.Y)[0], 0.6)  # soften the front edges
+    r.label = "lens_ring"
     r.color = WHITE
     return r
 
@@ -367,11 +394,12 @@ def booth_shell():
 
 @model
 def booth_assembly():
-    s, ring = shell(), lens_inlay()
-    lens = cyl_y(XC, LENS_ZA, LENS_D / 2, CAM_Y0 - LENS_LEN, CAM_Y0)  # the barrel alone (the body sits on the shelf)
-    for part in (s, ring):
-        clear = part.distance_to(lens)
-        assert clear >= 1.0, f"lens only {clear:.2f} mm from {part.label}"
+    s, ring = shell(), lens_ring()
+    for d in (LENS_D, LENS2_D):
+        lens = cyl_y(XC, LENS_ZA, d / 2, CAM_Y0 - LENS_LEN, CAM_Y0)  # the barrel alone (the body sits on the shelf)
+        for part in (s, ring):
+            clear = part.distance_to(lens)
+            assert clear >= 1.0, f"{d} mm lens only {clear:.2f} mm from {part.label}"
     a = bd.Compound(children=[s, crest(), look_here(), ring, column_brace(), *ghosts()])
     a.label = "booth"
     return a
@@ -387,7 +415,7 @@ GUIDE = {
     "shell_top_left": [(0, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
     "pins_top": [(0, (0, 0, 380)), (3.5, (0, 0, 380)), (4.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
     "shell_top_middle": [(0, (120, 0, 260)), (4.5, (120, 0, 260)), (5.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
-    "lens_inlay": [(0, (120, 0, 260)), (4.5, (120, 0, 260)), (5.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],  # printed in
+    "lens_ring": [(0, (0, -150, 0)), (8.5, (0, -150, 0)), (9.3, (0, 0, 0))],  # glued onto the front, collar in the lens hole
     "shell_top_right": [(0, (220, 0, 260)), (5.5, (220, 0, 260)), (6.5, TOP_UP), (7.5, TOP_UP), (8.5, (0, 0, 0))],
     "pins_level": [(0, (0, 0, 120)), (6.5, (0, 0, 120)), (7.5, (0, 0, 0))],
     "pins_sign": [(0, (0, 0, 380)), (8.5, (0, 0, 380)), (9.3, (0, 0, 0))],
@@ -407,7 +435,7 @@ def booth_assembly_guide():
 
     1 pins into the bottom's vertical seams, 2 bottom-middle on, 3 bottom-right on, 4 pins into the
     top's vertical seams, 5-6 top-middle and top-right on, 7 pins into the bottom's top edge, 8 top
-    lowers on, 9 pins into the roof, 10 sign on, 11 (lens inlay is printed in), 12 column brace glued + pinned into the
+    lowers on, 9 pins into the roof, 10 sign on, 11 white lens ring glued on, collar in the lens hole (with 9), 12 column brace glued + pinned into the
     floor, 13 camera and tripod slide in together from the back (column into the brace slot), 14 iPad.
     """
     parts = {f"shell_{q}": shell_piece(q) for q in PIECES}
@@ -422,7 +450,7 @@ def booth_assembly_guide():
         parts[f"pins_{grp}"] = bd.Compound(children=group)
     parts["sign"] = crest()
     parts["look_here"] = look_here()
-    parts["lens_inlay"] = lens_inlay()
+    parts["lens_ring"] = lens_ring()
     parts["column_brace"] = column_brace()
     for g in ghosts():
         parts[g.label] = g
@@ -481,15 +509,18 @@ def print_shell_top_left():
 
 @model
 def print_shell_top_middle():
-    """Brown piece + white lens inlay, one print with the AMS."""
-    c = bd.Compound(children=[shell_piece("top_middle"), lens_inlay()])
-    c.label = "shell_top_middle"
-    return c
+    return shell_piece("top_middle")
 
 
 @model
 def print_shell_top_right():
     return shell_piece("top_right")
+
+
+@model
+def print_lens_ring():
+    """White lens ring, printed on its own and glued onto the front round the lens hole."""
+    return lens_ring()
 
 
 if __name__ == "__main__":
@@ -506,3 +537,4 @@ if __name__ == "__main__":
     print_sign()
     print_column_brace()
     print_look_here()
+    print_lens_ring()

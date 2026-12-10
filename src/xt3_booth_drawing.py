@@ -1,4 +1,4 @@
-"""Engineering drawing of the XT3 photobooth case: assembled shell, lens inlay, alignment pin.
+"""Engineering drawing of the XT3 photobooth case: assembled shell, lens ring, alignment pin.
 
 Run: cad run src/xt3_booth_drawing.py  ->  PDF/xt3_booth_drawing.pdf
 """
@@ -7,9 +7,9 @@ import build123d as bd
 from cad.eng_drawing import Sheet, eng_drawing
 from xt3_booth_case import (
     BAY, BRACE_H, CEIL, D_IN, IPAD_H, IPAD_T, IW, LENS_HOLE, LENS_ZA, PIN_D, PORT_Z, SCREEN_H, SCREEN_W,
-    SCREEN_ZC, T, TEXT_RAISE, TEXT_SIZE, TRIPOD_D, TRIPOD_W, TRIPOD_Y0, XC, lens_inlay, INLAY_T, booth_shell, crest,
+    SCREEN_ZC, T, TEXT_RAISE, TEXT_SIZE, TRIPOD_D, TRIPOD_W, TRIPOD_Y0, XC, lens_ring, RING_PROUD, RING_FIT, RING_OD, COLLAR_T, COLLAR_L, booth_shell, crest,
     AXIS_Y, BRACE_FIT, COLUMN_D, SIGN_D, SIGN_Y0, column_brace, look_here, look_here_text, pin_part, pin_sites,
-    PIECES, PIN_HOLE_D, PIN_L, SEAMS_X, SEAM_Z, pin_count, CAM_Y0, SHOE_Y0, SHOE_BACK, SHOE_LEN,
+    PIECES, PIN_HOLE_D, PIN_L, SEAMS_X, SEAM_Z, pin_count, FOOT_LEN, foot_y0,
 )
 
 N_SEAM = sum(g in ("top", "bottom", "level") for *_, g in pin_sites())
@@ -21,7 +21,7 @@ NOTES = [
     f"GLUE SEAMS WITH GEL CA. {N_SEAM} LOOSE Ø{PIN_HOLE_D} MM PIN HOLES ONLY ALIGN THE PIECES (PINS: SHEET 2).",
     "LOOK HERE SIGN (SHEET 3) PRINTS SEPARATELY; 3 PINS INTO THE ROOF HOLES.",
     "COLUMN BRACE (SHEET 4) HUGS THE TRIPOD CENTRE COLUMN IN THE FLOOR OPENING.",
-    "BACK OPEN. CAMERA HANGS FROM INTEGRAL COLD-SHOE FOOT UNDER THE CEILING ('SHOE': FRONT FACE TO FOOT, 18 LONG).",
+    f"BACK OPEN. CAMERA HANGS FROM INTEGRAL COLD-SHOE FOOT UNDER THE CEILING ('SHOE': FRONT FACE TO FOOT, {FOOT_LEN:.0f} LONG).",
     "IPAD SLIDES IN FROM THE RIGHT, USB-C END FIRST, AGAINST END STOPS.",
 ]
 
@@ -51,25 +51,25 @@ def xt3_booth_drawing():
     x_r = IW / 2 + T
     right.dim((x_r, 0, PORT_Z), (x_r, IPAD_T, PORT_Z), orientation="h")
     right.dim((x_r, IPAD_T / 2, BAY), (x_r, IPAD_T / 2, BAY + IPAD_H))
-    fy = CAM_Y0 + SHOE_Y0 + SHOE_BACK  # cold-shoe foot front, from the front face
+    fy = foot_y0()  # cold-shoe foot front, from the front face
     right.dim((x_r, -T, -T), (x_r, fy, -T), orientation="h", offset=-12, text=f"{fy + T:.2f} SHOE")
-    right.dim((x_r, fy, -T), (x_r, fy + SHOE_LEN, -T), orientation="h", offset=-24)
+    right.dim((x_r, fy, -T), (x_r, fy + FOOT_LEN, -T), orientation="h", offset=-24)
 
     bottom.dim((XC - TRIPOD_W / 2, D_IN - 20, -T), (XC + TRIPOD_W / 2, D_IN - 20, -T))
     bottom.dim((XC + TRIPOD_W / 2, TRIPOD_Y0, -T), (XC + TRIPOD_W / 2, D_IN, -T))
     bottom.note("TRIPOD OPENING, OPEN TO BACK", (XC - TRIPOD_W / 2, TRIPOD_Y0 + TRIPOD_D / 2, -T), offset=(-50, 6))
 
-    ring = lens_inlay()
-    s2 = Sheet("A3", scale=1.0, title="LENS INLAY + ALIGNMENT PIN", part_number="XT3-BOOTH-002",
-               material="PLA WHITE (INLAY)", revision="F",
-               notes=[f"LENS INLAY: WHITE RING, {INLAY_T} DEEP, FLUSH WITH THE FRONT FACE. PART OF THE TOP MIDDLE PIECE, NOT GLUED.",
-                      "PRINTS IN THE TOP MIDDLE PIECE'S FIRST 6 LAYERS (FRONT DOWN) IN FILAMENT 2 FROM THE AMS.",
+    ring = lens_ring()
+    s2 = Sheet("A3", scale=1.0, title="LENS RING + ALIGNMENT PIN", part_number="XT3-BOOTH-002",
+               material="PLA WHITE (RING)", revision="H",
+               notes=[f"LENS RING: WHITE, PRINTED SEPARATELY (FRONT FACE DOWN), Ø{RING_OD:.2f} X {RING_PROUD:.1f}, GLUED ONTO THE FLAT FRONT FACE.",
+                      f"BACK COLLAR {COLLAR_T} WALL X {COLLAR_L} LONG CENTRES IT IN THE Ø{LENS_HOLE:.2f} LENS HOLE, {RING_FIT} MM RADIAL CLEARANCE.",
                       f"PIN: OCTAGON {PIN_D} A/F X {PIN_L:.0f}, 0.4 CHAMFERS, PRINT {pin_count()} LYING ON A FLAT ({len(pin_sites())} USED).",
                       f"ALL PIN HOLES Ø{PIN_HOLE_D}: 0.3 MM CLEAR ON THE FLATS, 0.2 ON THE CORNERS. PINS ONLY ALIGN, GLUE HOLDS."])
     r_front = s2.view(ring, "front", at=(95, 200))
     r_top = s2.view(ring, "top", at=(95, 105))
     r_front.overall()
-    r_front.hole((XC, -T, LENS_ZA), LENS_HOLE, thru=True)
+    r_front.hole((XC, -T, LENS_ZA), LENS_HOLE - 2 * (RING_FIT + COLLAR_T), thru=True)
     r_top.overall()
 
     pin = pin_part()

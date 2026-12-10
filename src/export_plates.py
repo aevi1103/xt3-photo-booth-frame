@@ -1,5 +1,5 @@
-"""Write exports/3MF/booth_all_plates.3mf: a Bambu Studio project, one part per plate (the top middle piece carries
-the white lens inlay, printed from the AMS); shell pieces front face down.
+"""Write exports/3MF/booth_all_plates.3mf: a Bambu Studio project, one part per plate (the white lens ring prints
+on its own plate in white and is glued into the top middle piece); shell pieces front face down.
 
 Run: cad run src/export_plates.py
 """
@@ -28,14 +28,15 @@ BROWN, WHITE = 1, 2  # filament slots
 # print front face down so the whole front has the bed's texture. A plate's later objects line up
 # in front of (-Y) its first.
 SHELL = [
-    (f"Shell {q.replace('_', ' ')} (front down)" + (" + white lens inlay" if q == "top_middle" else ""),
-     [(f"shell_{q}", (lambda q=q: [(f"shell_{q}", m.shell_piece(q), BROWN)] + ([("lens_inlay", m.lens_inlay(), WHITE)] if q == "top_middle" else [])))])
+    (f"Shell {q.replace('_', ' ')} (front down)",
+     [(f"shell_{q}", (lambda q=q: [(f"shell_{q}", m.shell_piece(q), BROWN)]))])
     for q in m.PIECES
 ]
 PLATES = SHELL + [
     ("LOOK HERE sign (2 colours)", [("sign", lambda: [("sign", m.crest(), BROWN), ("look_here", m.look_here(), WHITE)])]),
     ("Column brace", [("column_brace", lambda: [("column_brace", m.column_brace(), BROWN)])]),
     ("Alignment pins", [("pins", lambda: [("pins", m.pins(), BROWN)])]),
+    ("Lens ring (white, glued on)", [("lens_ring", lambda: [("lens_ring", m.lens_ring(), WHITE)])]),
 ]
 ROW_GAP = 6.0  # between objects sharing a plate
 

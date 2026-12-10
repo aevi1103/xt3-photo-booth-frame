@@ -18,6 +18,8 @@ has the bed's texture (Bambu Lab X2D, fits even in dual-nozzle mode). Glued; loo
 only align the pieces (2.4 mm octagonal printed pins in 3.0 mm holes).
 """
 
+import copy
+import functools
 import math
 
 import build123d as bd
@@ -128,6 +130,7 @@ def cyl_y(x, z, r, y0, y1):
     return bd.Pos(x, y0, z) * bd.Rot(-90, 0, 0) * bd.Cylinder(r, y1 - y0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
 
 
+@functools.cache  # read-only: callers subtract from it, never relabel it
 def shell_body():
     ow = IW + 2 * T
     outer = box(-ow / 2, ow / 2, -T, D_IN, -T, CEIL + T)
@@ -212,6 +215,7 @@ def look_here():
 
 PIN_HOLE_D = 3.0  # loose: the pins only align the pieces, glue holds them
 PIN_SKIN = 0.5  # least wall left around a pin hole (asserted in booth_shell)
+PIN_HOLE_L = 16.0  # each hole runs half this into the parts on either side of the seam
 
 
 def pin_sites():
@@ -245,15 +249,15 @@ def along(axis, centre, solid):
 
 
 def pin_holes():
-    """Loose PIN_HOLE_D holes, 16 mm long, for the printed octagonal pins."""
-    return [along(ax, c, bd.Cylinder(PIN_HOLE_D / 2, 16)) for ax, c, _ in pin_sites()]
+    """Loose PIN_HOLE_D holes, PIN_HOLE_L long, for the printed octagonal pins."""
+    return [along(ax, c, bd.Cylinder(PIN_HOLE_D / 2, PIN_HOLE_L)) for ax, c, _ in pin_sites()]
 
 
 def check_pin_skin(body):
     """Every seam pin hole has at least PIN_SKIN of wall round it, inside the shell."""
     for ax, c, g in pin_sites():
         if g in ("top", "bottom", "level"):
-            probe = along(ax, c, bd.Cylinder(PIN_HOLE_D / 2 + PIN_SKIN, 16))
+            probe = along(ax, c, bd.Cylinder(PIN_HOLE_D / 2 + PIN_SKIN, PIN_HOLE_L))
             short = (probe - body).volume
             assert short < 1e-3, f"pin at {tuple(round(v, 1) for v in c)} breaks out of the wall ({short:.2f} mm3)"
 
@@ -277,8 +281,14 @@ def column_brace():
     return b
 
 
+@functools.cache
+def _drilled():
+    return shell_body() - pin_holes()
+
+
 def shell():
-    s = shell_body() - pin_holes()
+    """The shell with pin holes; built once per run, each caller gets its own copy to label."""
+    s = copy.copy(_drilled())
     s.label = "shell"
     s.color = WOOD
     return s
@@ -458,6 +468,7 @@ def booth_assembly_guide():
         shp.label = name
     a = bd.Compound(children=list(parts.values()))
     a.label = "booth_guide"
+    assert set(GUIDE) == set(parts), f"GUIDE and guide parts differ: {set(GUIDE) ^ set(parts)}"
     anim = animation(a, "assemble", duration=19.5)
     for name, keys in GUIDE.items():
         if len(keys) > 1:

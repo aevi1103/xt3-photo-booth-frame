@@ -1,5 +1,5 @@
 """Write exports/3MF/booth_all_plates.3mf: a Bambu Studio project, one part per plate (the white lens ring prints
-on its own plate in white and is glued into the top middle piece); shell pieces front face down.
+on its own plate in white and is glued onto the front face round the lens hole); shell pieces front face down.
 
 Run: cad run src/export_plates.py
 """
@@ -15,18 +15,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 import build123d as bd  # noqa: E402
 import xt3_booth_case as m  # noqa: E402
 
-BED = 256.0  # X2D plate
+PLATE = 256.0  # X2D plate width, for spacing the plates in the project
 GAP = 1 / 5  # Bambu Studio lays plates out with a gap of 1/5 plate width
 OUT = Path(__file__).resolve().parent.parent / "exports/3MF/booth_all_plates.3mf"
 
-DUAL = (235.5, 256.0, 256.0)  # X2D volume with both nozzles (X, Y, Z)
+DUAL = m.BED  # X2D volume with both nozzles (X, Y, Z)
 OVERHANG = math.cos(math.radians(45))  # faces steeper than 45 deg past vertical need support
 
 BROWN, WHITE = 1, 2  # filament slots
 # (plate name, [(object name, parts [(name, shape as built, filament)])]); each object is turned,
 # by its first part, to the orientation needing least support -- except shell pieces, which all
-# print front face down so the whole front has the bed's texture. A plate's later objects line up
-# in front of (-Y) its first.
+# print front face down so the whole front has the bed's texture. One object per plate.
 SHELL = [
     (f"Shell {q.replace('_', ' ')} (front down)",
      [(f"shell_{q}", (lambda q=q: [(f"shell_{q}", m.shell_piece(q), BROWN)]))])
@@ -38,12 +37,11 @@ PLATES = SHELL + [
     ("Alignment pins", [("pins", lambda: [("pins", m.pins(), BROWN)])]),
     ("Lens ring (white, glued on)", [("lens_ring", lambda: [("lens_ring", m.lens_ring(), WHITE)])]),
 ]
-ROW_GAP = 6.0  # between objects sharing a plate
 
 FACE_DOWN = {  # which side of the part goes on the bed (dict order breaks ties)
     "bottom": bd.Rot(0, 0, 0),
     "top": bd.Rot(180, 0, 0),
-    "back": bd.Rot(-90, 0, 0),  # z' = -y: +Y (open back / ring's flat back) down; listed first so it wins ties
+    "back": bd.Rot(-90, 0, 0),  # z' = -y: +Y (open back) down; listed first so it wins ties
     "front": bd.Rot(90, 0, 0),
     "left": bd.Rot(0, -90, 0),
     "right": bd.Rot(0, 90, 0),
@@ -91,30 +89,21 @@ def orient(name, shape):
 
 
 def lay_out(objs):
-    """Turn each (name, parts) and line them up along -Y; returns [(name, side, area, parts)] and the plate's bounds."""
+    """Turn each (name, parts); returns [(name, side, area, parts)] and the plate's bounds."""
+    assert len(objs) == 1, "one object per plate: lay_out does not arrange several"
     out = []
     for name, parts in objs:
-        whole = parts[0][1] if len(parts) == 1 else parts[0][1].fuse(*[shp for _, shp, _ in parts[1:]])  # an inlay fills its pocket
+        whole = parts[0][1] if len(parts) == 1 else parts[0][1].fuse(*[shp for _, shp, _ in parts[1:]])  # sign + letters as one
         side, area, rot = orient(name, whole)
         parts = [(pn, rot * shp, fil) for pn, shp, fil in parts]
         out.append([name, side, area, parts])
-    if len(out) > 1:  # sharing: long side of the first object along X, the rest in front of it
-        bb = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box()
-        if bb.size.Y > bb.size.X:
-            out[0][3] = [(pn, bd.Rot(0, 0, 90) * shp, fil) for pn, shp, fil in out[0][3]]
-        y = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box().min.Y - ROW_GAP
-        cx = bd.Compound([shp for _, shp, _ in out[0][3]]).bounding_box().center().X
-        for o in out[1:]:
-            b = bd.Compound([shp for _, shp, _ in o[3]]).bounding_box()
-            o[3] = [(pn, bd.Pos(cx - b.center().X, y - b.max.Y, 0) * shp, fil) for pn, shp, fil in o[3]]
-            y -= b.size.Y + ROW_GAP
     bb = bd.Compound([shp for o in out for _, shp, _ in o[3]]).bounding_box()
     return out, bb
 
 
 def plate_origin(i, n):
     cols = math.ceil(math.sqrt(n))
-    return (i % cols) * BED * (1 + GAP), -(i // cols) * BED * (1 + GAP)
+    return (i % cols) * PLATE * (1 + GAP), -(i // cols) * PLATE * (1 + GAP)
 
 
 def mesh_xml(shape, dx, dy, dz):
@@ -150,8 +139,8 @@ def main():
         laid, bb = lay_out([(name, make()) for name, make in objs])
         assert bb.size.X <= DUAL[0] and bb.size.Y <= DUAL[1] and bb.size.Z <= DUAL[2], f"{plate} footprint {bb.size} too big"
         ox, oy = plate_origin(i, len(PLATES))
-        dx = ox + BED / 2 - (bb.min.X + bb.max.X) / 2
-        dy = oy + BED / 2 - (bb.min.Y + bb.max.Y) / 2
+        dx = ox + PLATE / 2 - (bb.min.X + bb.max.X) / 2
+        dy = oy + PLATE / 2 - (bb.min.Y + bb.max.Y) / 2
         instances = []
         for name, side, area, parts in laid:
             k += 1

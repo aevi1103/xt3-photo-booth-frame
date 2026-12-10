@@ -9,17 +9,20 @@ from xt3_booth_case import (
     BAY, BRACE_H, CEIL, D_IN, IPAD_H, IPAD_T, IW, LENS_HOLE, LENS_ZA, PIN_D, PORT_Z, SCREEN_H, SCREEN_W,
     SCREEN_ZC, T, TEXT_RAISE, TEXT_SIZE, TRIPOD_D, TRIPOD_W, TRIPOD_Y0, XC, lens_ring, RING_PROUD, RING_FIT, RING_OD, COLLAR_T, COLLAR_L, booth_shell, crest,
     AXIS_Y, BRACE_FIT, COLUMN_D, SIGN_D, SIGN_Y0, column_brace, look_here, look_here_text, pin_part, pin_sites,
-    PIECES, PIN_HOLE_D, PIN_L, SEAMS_X, SEAM_Z, pin_count, FOOT_LEN, foot_y0,
+    PIECES, PIN_HOLE_D, PIN_HOLE_L, PIN_L, SEAMS_X, SEAM_Z, pin_count, FOOT_LEN, foot_y0,
 )
 
 N_SEAM = sum(g in ("top", "bottom", "level") for *_, g in pin_sites())
+N_SIGN = sum(g == "sign" for *_, g in pin_sites())
+N_BRACE = sum(g == "brace" for *_, g in pin_sites())
+SIGN_PIN_OUT = PIN_L - PIN_HOLE_L / 2  # a pin seated in the sign's hole shows this much
 
 NOTES = [
     "ALL DIMENSIONS NOMINAL, MM. FIT CLEARANCES ARE BUILT IN: 2 MM ON CAMERA, IPAD AND LENS.",
     f"MATERIAL PLA. BAMBU LAB X2D, {len(PIECES)} SHELL PIECES, EACH PRINTED FRONT FACE DOWN (TREE SUPPORT IN THE IPAD SLOT).",
-    f"SEAMS: {SEAM_Z + T:.2f} UP (HALF HEIGHT), AND 80 MM LEFT / 64 MM RIGHT OF THE LENS AXIS.",
+    f"SEAMS: {SEAM_Z + T:.2f} UP (HALF HEIGHT), AND {XC - SEAMS_X[0]:.0f} MM LEFT / {SEAMS_X[1] - XC:.0f} MM RIGHT OF THE LENS AXIS.",
     f"GLUE SEAMS WITH GEL CA. {N_SEAM} LOOSE Ø{PIN_HOLE_D} MM PIN HOLES ONLY ALIGN THE PIECES (PINS: SHEET 2).",
-    "LOOK HERE SIGN (SHEET 3) PRINTS SEPARATELY; 3 PINS INTO THE ROOF HOLES.",
+    f"LOOK HERE SIGN (SHEET 3) PRINTS SEPARATELY; {N_SIGN} PINS INTO THE ROOF HOLES.",
     "COLUMN BRACE (SHEET 4) HUGS THE TRIPOD CENTRE COLUMN IN THE FLOOR OPENING.",
     f"BACK OPEN. CAMERA HANGS FROM INTEGRAL COLD-SHOE FOOT UNDER THE CEILING ('SHOE': FRONT FACE TO FOOT, {FOOT_LEN:.0f} LONG).",
     "IPAD SLIDES IN FROM THE RIGHT, USB-C END FIRST, AGAINST END STOPS.",
@@ -82,11 +85,12 @@ def xt3_booth_drawing():
     sign = bd.Compound(children=[crest(), look_here()])
     words = look_here_text().bounding_box()
     s3 = Sheet("A3", scale=1.0, title="LOOK HERE SIGN", part_number="XT3-BOOTH-003",
-               material="PLA (SIGN BROWN, LETTERS WHITE)", revision="B",
+               material="PLA (SIGN BROWN, LETTERS WHITE)", revision="C",
                notes=[f"LETTERING: 'LOOK HERE', BOLD SANS, {TEXT_SIZE:.0f} MM FONT SIZE, RAISED {TEXT_RAISE} MM, WHITE.",
                       "SIGN PRINTS ON ITS OWN PLATE, BACK DOWN; LETTERS IN FILAMENT 2 (X2D DUAL NOZZLE).",
-                      "INSTALL: GLUE 3 PINS INTO THE SIGN'S BOTTOM HOLES (CA), 4 MM SHOWING.",
-                      "CA ON THE ROOF, THEN LOWER THE SIGN'S PINS INTO THE 3 ROOF HOLES."])
+                      f"INSTALL: GLUE {N_SIGN} PINS FULLY INTO THE SIGN'S BOTTOM HOLES (CA), {SIGN_PIN_OUT:.1f} MM SHOWING.",
+                      f"CA ON THE ROOF, THEN LOWER THE SIGN'S PINS INTO THE {N_SIGN} ROOF HOLES",
+                      f"(THROUGH HOLES: PIN ENDS STAND {SIGN_PIN_OUT - T:.1f} MM BELOW THE CEILING)."])
     s_front = s3.view(sign, "front", at=(160, 200), label="SIGN FRONT (1:1)")
     s_side = s3.view(sign, "right", at=(350, 200), scale=2.0, label="SIGN SIDE (2:1)")
     s_front.overall()
@@ -108,7 +112,7 @@ def xt3_booth_drawing():
                material="PLA", revision="B",
                notes=[f"SLOT FITS THE {COLUMN_D} MM TRIPOD CENTRE COLUMN WITH {BRACE_FIT} MM CLEARANCE.",
                       "PRINT FLANGE-TOP DOWN, NO SUPPORT.",
-                      "GLUE INTO THE FLOOR OPENING WITH CA, SLOT TO THE BACK, AND PIN WITH 4 PINS.",
+                      f"GLUE INTO THE FLOOR OPENING WITH CA, SLOT TO THE BACK, AND PIN WITH {N_BRACE} PINS.",
                       "CAMERA AND TRIPOD SLIDE IN TOGETHER FROM THE BACK; COLUMN ENTERS THE SLOT.",
                       "RAISE THE CENTRE COLUMN SO THE LEG HUB CLEARS THE CASE FLOOR."])
     b_top = s4.view(brace, "top", at=(120, 205), label="TOP (1:1)")

@@ -17,6 +17,8 @@ cad run src/xt3_booth_drawing.py    # -> PDF/xt3_booth_drawing.pdf (multi-sheet 
 
 `cad run` pins the cad release and resolves dependencies itself — don't pip-install build123d. After changing the model, regenerate the affected files in `exports/` (STEP/STL/3MF/GLB) and the PDF; they are committed alongside source changes.
 
+`exports/3MF/booth_all_plates.3mf` is re-saved by hand in Bambu Studio (slice data, filament maps, extra objects). Running `export_plates.py` overwrites all of that, so only regenerate it when the printed geometry changes, and say so first.
+
 ## Architecture
 
 - **[src/xt3_booth_case.py](src/xt3_booth_case.py)** is the single source of truth. Everything is derived from the constants at the top (measured sizes of camera, lens, iPad, tripod clamp/column + `ALLOW` clearance). Comments record *why* a number is what it is, often from fit tests on earlier prints — keep that history when editing values.
@@ -28,6 +30,10 @@ cad run src/xt3_booth_drawing.py    # -> PDF/xt3_booth_drawing.pdf (multi-sheet 
   - `*_ghost()` shapes (camera, tripod, iPad) are reference envelopes only, never printed.
 - **[src/export_plates.py](src/export_plates.py)** imports the case module and hand-writes a Bambu Studio 3MF: per-plate layout from `PLATES`, auto-orientation by minimum overhang area (shell pieces forced front face down), filament slots (1 brown, 2 white), and print settings from [src/bambu/x2d_project_settings.config](src/bambu/x2d_project_settings.config). Adding a printed part means adding it to `PLATES` here too.
 - **[src/xt3_booth_drawing.py](src/xt3_booth_drawing.py)** builds the PDF with `cad.eng_drawing` from the same constants; notes and dimension text are computed from them. Bump the sheet `revision` when the design changes.
+
+## Revision log
+
+[.claude/REVISIONS.md](.claude/REVISIONS.md) records every change, newest first. After **every** change to the design or the scripts, add an entry before finishing: the date, the drawing sheet revisions after the change (bold the ones that were bumped), what changed and *why* (a fit test, a print problem, an audit finding), and which outputs were regenerated or deliberately left alone. Read it before changing a value, so you don't undo an earlier fix. Add the commit hash when the change is committed.
 
 ## Conventions
 
